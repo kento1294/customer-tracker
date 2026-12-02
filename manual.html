@@ -736,11 +736,11 @@
       <summary><span class="badge-tag b-report">営業報告</span>📨で送信できない・メールが届かない</summary>
       <div class="body">
         <ul>
-          <li>「送信先のURLが設定されていません」：index.html の <code>REPORT_MAIL_URL</code> にメールGASのウェブアプリURLが入っていません（管理者向けタブ参照）</li>
+          <li>「…権限…」などのエラー：客層記録のGASで <code>testReportMailAccess</code> を実行して権限を許可し、新バージョンで再デプロイしてください（管理者向けタブ参照）</li>
           <li>「テストモードでは送信できません」：研修タブで通常モードに戻してください</li>
           <li>「データなしのメールを送りました」：その日の日次営業報告が未記録です。📊で記録してから送り直してください</li>
           <li>「応答がありません」：送信に時間がかかっている場合があります。まずメールが届いているか確認し、届いていなければもう一度送ってください</li>
-          <li>「通信に失敗しました」：メールGASのデプロイ（アクセスできるユーザー：全員）を確認してください</li>
+          <li>「通信に失敗しました」：客層記録のGASのデプロイ（新バージョン）を確認してください</li>
         </ul>
       </div>
     </details>
@@ -834,6 +834,7 @@
         <tr><th>GASファイル</th><th>役割</th></tr>
         <tr><td>コード.gs</td><td><code>doGet</code>の入口。action分岐＋客層記録の処理本体</td></tr>
         <tr><td>gas-cash-count-functions.gs</td><td>現金カウントの記録・状況確認</td></tr>
+        <tr><td>gas-report-mail-functions.gs</td><td>📨ボタンからの営業報告メール送信（中身は営業報告自動配信の日次売上レポート.gsと同じ。<code>testReportMailAccess</code>で権限確認）</td></tr>
         <tr><td>gas-daily-report-functions.gs</td><td>日次営業報告の記録・シート自動作成・客層記録からの集計（<code>testAggregateToday</code>で今日の集計をログ確認できる）</td></tr>
       </table>
       <p style="margin-top:10px;">営業報告メールは<strong>別のGASプロジェクト</strong>（営業報告自動算出シートのApps Script「日次売上レポート」）です。</p>
@@ -841,7 +842,6 @@
         <tr><th>関数</th><th>役割</th></tr>
         <tr><td>sendDailySalesReport</td><td>毎日23時台のトリガーで当日分を送信</td></tr>
         <tr><td>sendManualReport</td><td>関数内の日付を書き換えて手動送信（月は0始まり）</td></tr>
-        <tr><td>doGet（action=sendReport）</td><td>アプリの📨から呼ばれる手動送信。31日以内・未来不可・テストモード不可・二重送信防止</td></tr>
         <tr><td>getSourceSheetName</td><td>読むシート名。「【原本】yyyy年m月営業報告」があればそれ、無ければ旧「【原本】yyyy.m月※※コピー不可！※※」</td></tr>
       </table>
     </div>
@@ -863,12 +863,12 @@
       <h3>翌月の営業報告シートの自動作成</h3>
       <p>客層記録側のGASで <code>setupReportSheetTrigger</code> を1回実行。毎日21時台に、月末3日間のうちに翌月の「【原本】yyyy年m月営業報告」が作られます（トリガー画面に <code>ensureReportSheets</code> が出ていればOK）。</p>
       <h3>📨ボタン（営業報告の手動送信）</h3>
+      <p>営業報告自動配信のGASは共有ドライブにあってデプロイできないため、📨からの送信は<strong>客層記録のGAS</strong>（<code>gas-report-mail-functions.gs</code>）が行います。23時の自動送信は営業報告自動配信のGASのトリガーのままです。</p>
       <ol>
-        <li>営業報告メールのGASで「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」</li>
-        <li>次のユーザーとして実行：自分 ／ アクセスできるユーザー：全員</li>
-        <li>表示されたURL（…/exec）を index.html の <code>REPORT_MAIL_URL</code> に貼ってGitHubに上書き</li>
-        <li>以降メールのGASを直したら「デプロイを管理」→ ✏️ →「新バージョン」（URLは変わらない）</li>
+        <li>客層記録のGASで <code>testReportMailAccess</code> を1回実行し、メール送信などの権限を許可</li>
+        <li>「デプロイを管理」→ ✏️ →「新バージョン」で再デプロイ</li>
       </ol>
+      <div class="warn-box">⚠️ メールの文面・見た目を直すときは、営業報告自動配信の <code>日次売上レポート.gs</code> と、客層記録の <code>gas-report-mail-functions.gs</code> の <code>ReportMail</code> の中身を<strong>同じ内容</strong>にしてください。📨から送ったメールは、承認したアカウント（kento1294@gmail.com）から送られます。</div>
     </div>
 
     <div class="card">
@@ -891,6 +891,7 @@
         <tr><td>recordDailyReport</td><td>daily-report.html</td><td>日次営業報告の記録</td></tr>
         <tr><td>getDailyReportStatus</td><td>daily-report.html</td><td>指定日の既存記録の取得</td></tr>
         <tr><td>resetTestData</td><td>manual.html（研修タブ）</td><td>「【テスト】」で始まるシートを削除（テストモードの時だけ）</td></tr>
+        <tr><td>sendReport</td><td>index.html（📨）</td><td>指定日の営業報告メールを送信。31日以内・未来不可・テストモード不可・二重送信防止</td></tr>
         <tr><td>getDailyAggregate</td><td>daily-report.html</td><td>指定日の客層記録（店頭）を集計して返す（書き込みはしない）</td></tr>
       </table>
     </div>

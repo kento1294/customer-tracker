@@ -159,6 +159,14 @@
     font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer;
   }
   .cash-modal-box .btn-primary { background: #E8553A; color: #FFF; }
+  .send-report-btn { border: none; cursor: pointer; padding: 0; font-family: inherit; }
+  .send-report-box p { margin-bottom: 12px !important; }
+  .sr-label { display: block; text-align: left; font-size: 12px; font-weight: 700; color: #888; margin-bottom: 4px; }
+  .sr-date { width: 100%; padding: 10px 12px; border: 2px solid #E0E2E6; border-radius: 10px; font-size: 16px; font-family: inherit; }
+  .sr-note { font-size: 11.5px; color: #888; text-align: left; line-height: 1.5; margin: 10px 0 12px; }
+  .sr-status { font-size: 13px; font-weight: 700; min-height: 18px; margin-bottom: 10px; line-height: 1.5; }
+  .sr-status.ok { color: #10AC84; } .sr-status.ng { color: #E74C3C; } .sr-status.busy { color: #888; }
+  .cash-modal-box .btn-primary:disabled { background: #C9CDD3; }
   .cash-modal-box .btn-secondary { background: #DDDFE3; color: #888; }
 
   /* ===== 現金カウント：本日のステータス表示カード ===== */
@@ -229,6 +237,22 @@
 
 <div class="toast hidden" id="toast"></div>
 
+<!-- 営業報告の手動送信 -->
+<div class="cash-modal-overlay" id="sendReportModal">
+  <div class="cash-modal-box send-report-box">
+    <div class="icon">📨</div>
+    <p>営業報告メールを送信します</p>
+    <label class="sr-label" for="sendReportDate">送信する日付</label>
+    <input type="date" id="sendReportDate" class="sr-date">
+    <div class="sr-note">送信先の全員にメールが届きます。<br>23時ごろの自動送信より前に送った場合、自動送信でもう一度届きます。</div>
+    <div class="sr-status" id="sendReportStatus"></div>
+    <div class="btn-row">
+      <button class="btn-secondary" id="sendReportCancel">閉じる</button>
+      <button class="btn-primary" id="sendReportGo">送信する</button>
+    </div>
+  </div>
+</div>
+
 <!-- 現金カウント：朝の未入力リマインダーモーダル -->
 <div class="cash-modal-overlay" id="cashCountModal">
   <div class="cash-modal-box">
@@ -264,6 +288,7 @@
         <a class="cash-link-btn" href="cash-count.html" title="現金カウント">💰</a>
         <a class="cash-link-btn" href="daily-report.html" title="日次営業報告">📊</a>
         <a class="cash-link-btn" href="manual.html" title="操作マニュアル">📖</a>
+        <button type="button" class="cash-link-btn send-report-btn" id="openSendReport" title="営業報告を送る">📨</button>
       </div>
       <button class="reset-btn" onclick="resetAll()">リセット</button>
     </div>
@@ -672,6 +697,49 @@ document.getElementById("cashEveningModalGo").addEventListener("click", () => {
 });
 
 document.getElementById("amountInput").addEventListener("input", updateUI);
+
+// ===== 営業報告の手動送信 =====
+// 送信は客層記録のGAS（GAS_URL）の action=sendReport が行う（gas-report-mail-functions.gs）
+
+function todayStrJST() {
+  return new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" }); // yyyy-mm-dd
+}
+const srModal = document.getElementById("sendReportModal");
+const srStatus = document.getElementById("sendReportStatus");
+const srGo = document.getElementById("sendReportGo");
+function srSet(text, cls) { srStatus.textContent = text; srStatus.className = "sr-status " + (cls || ""); }
+
+document.getElementById("openSendReport").addEventListener("click", () => {
+  const d = document.getElementById("sendReportDate");
+  d.value = todayStrJST(); d.max = todayStrJST();
+  srGo.disabled = false;
+  if (window.CT_TEST) { srSet("テストモード中は送信できません（通常モードに戻してください）", "ng"); srGo.disabled = true; }
+  else srSet("");
+  srModal.classList.add("show");
+});
+document.getElementById("sendReportCancel").addEventListener("click", () => srModal.classList.remove("show"));
+
+srGo.addEventListener("click", () => {
+  const date = document.getElementById("sendReportDate").value;
+  if (!date) { srSet("日付を選んでください", "ng"); return; }
+  if (!confirm(date.replace(/-/g, "/") + " の営業報告メールを全員に送信します。よろしいですか？")) return;
+
+  srGo.disabled = true;
+  srSet("送信しています…（30秒ほどかかることがあります）", "busy");
+  const cb = "_sendReportCb_" + Date.now();
+  const s = document.createElement("script");
+  const timer = setTimeout(() => done({ success: false, message: "応答がありません。メールが届いているか確認してから、必要ならもう一度送ってください" }), 90000);
+  function done(res) {
+    clearTimeout(timer); delete window[cb]; s.remove(); srGo.disabled = false;
+    if (res && res.success && res.status === "sent") srSet("✓ 送信しました（" + res.date + "）", "ok");
+    else if (res && res.success) srSet("この日の営業報告データが見つからなかったため、「データなし」のメールを送りました。📊日次営業報告で記録してから、もう一度送ってください", "ng");
+    else srSet("送信できませんでした：" + ((res && res.message) || "不明なエラー"), "ng");
+  }
+  window[cb] = done;
+  s.src = GAS_URL + "?" + new URLSearchParams(ctMode({ action: "sendReport", date: date, callback: cb })).toString();
+  s.onerror = () => done({ success: false, message: "通信に失敗しました" });
+  document.body.appendChild(s);
+});
 
 init();
 checkCashStatus();
