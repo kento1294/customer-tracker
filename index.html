@@ -504,7 +504,6 @@ async function handleSubmit() {
   const timestamp = new Date().toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" });
   const entry = { timestamp, syncStatus: "sending", memo, ...selections };
   history.unshift(entry);
-  if (history.length > 30) history.pop();
 
   entry.amount = amount;
   const savedSelections = { ...selections, memo, amount };
@@ -527,11 +526,12 @@ async function handleSubmit() {
   ["submitBtn", "submitBtnFixed"].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = true; });
 
   try {
-    await sendToGAS(savedSelections);
-    history[0].syncStatus = "synced";
+    const res = await sendToGAS(savedSelections);
+    entry.syncStatus = "synced";
+    entry.id = res && res.id ? res.id : "";
     showToast("登録しました ✓", "success");
   } catch (err) {
-    history[0].syncStatus = "error";
+    entry.syncStatus = "error";
     showToast("送信エラー（ローカル保存済み）", "error");
   } finally {
     sending = false;
@@ -573,7 +573,7 @@ function renderHistory() {
     container.innerHTML = '<div class="history-empty">まだ記録がありません</div>';
     return;
   }
-  const icons = { synced: "☁️", sending: "⏳", error: "⚠️", local: "📱" };
+  const icons = { synced: "☁️", sending: "⏳", error: "⚠️", local: "📱", deleting: "🗑️" };
   container.innerHTML = history.map((entry, i) => `
     <div class="history-row">
       <div class="history-left">
@@ -595,18 +595,75 @@ function renderHistory() {
   `).join("");
 }
 
-function handleDelete(index) {
+async function handleDelete(index) {
   if (confirmingDelete === index) {
-    history.splice(index, 1);
+    const entry = history[index];
     confirmingDelete = null;
     if (confirmTimer) clearTimeout(confirmTimer);
+    if (!entry || entry.syncStatus === "deleting") return;
+
+    // 送信に失敗していた記録（シートに無い）は画面から消すだけ
+    if (entry.syncStatus === "error") {
+      history.splice(history.indexOf(entry), 1);
+      renderHistory();
+      showToast("取り消しました", "warn");
+      return;
+    }
+    if (entry.syncStatus === "sending") { showToast("送信中のため、少し待ってから取り消してください", "warn"); renderHistory(); return; }
+
+    // シートの行も削除する（日次報告の集計・営業報告メールにも反映される）
+    entry.syncStatus = "deleting";
     renderHistory();
-    showToast("取り消しました", "warn");
+    try {
+      const res = await gasJsonp({ action: "deleteCustomerRecord", id: entry.id || "", row: entry.row || "", timestamp: entry.timestamp });
+      if (!res || !res.success) throw new Error((res && res.message) || "取り消しに失敗しました");
+      const i = history.indexOf(entry);
+      if (i >= 0) history.splice(i, 1);
+      showToast("取り消しました（シートからも削除）", "warn");
+    } catch (err) {
+      entry.syncStatus = "synced";
+      showToast(err.message, "error");
+    }
+    renderHistory();
+    // 行番号がずれるので、IDの無い古い記録のために読み込み直す
+    loadTodayHistory();
   } else {
     confirmingDelete = index;
     if (confirmTimer) clearTimeout(confirmTimer);
     confirmTimer = setTimeout(() => { confirmingDelete = null; renderHistory(); }, 3000);
     renderHistory();
+  }
+}
+
+// ===== 記録履歴をシートから読み込む（2026年12月追加） =====
+// 画面を移動・更新しても、別の端末で登録しても、その日の記録がすべて表示される
+function gasJsonp(params) {
+  return new Promise((resolve, reject) => {
+    const cb = "_gasJ_" + Date.now() + "_" + Math.floor(Math.random() * 1e6);
+    const s = document.createElement("script");
+    const timer = setTimeout(() => { cleanup(); reject(new Error("タイムアウトしました")); }, 15000);
+    function cleanup() { clearTimeout(timer); delete window[cb]; s.remove(); }
+    window[cb] = (res) => { cleanup(); resolve(res); };
+    s.src = GAS_URL + "?" + new URLSearchParams(ctMode({ ...params, callback: cb })).toString();
+    s.onerror = () => { cleanup(); reject(new Error("通信に失敗しました")); };
+    document.body.appendChild(s);
+  });
+}
+
+async function loadTodayHistory() {
+  try {
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" });
+    const res = await gasJsonp({ action: "getTodayCustomerRecords", date: today });
+    if (!res || !res.success) return;
+    const fromSheet = res.records.map(r => ({ ...r, syncStatus: "synced" }));
+    // 送信中・送信失敗の記録（まだシートに無いもの）は残す
+    const pending = history.filter(h => h.syncStatus === "sending" || h.syncStatus === "error" || h.syncStatus === "deleting");
+    const ids = new Set(fromSheet.map(r => r.id).filter(Boolean));
+    history = pending.filter(h => !(h.id && ids.has(h.id))).concat(fromSheet);
+    confirmingDelete = null;
+    renderHistory();
+  } catch (e) {
+    // 読み込めなくても登録はできる
   }
 }
 
@@ -744,8 +801,9 @@ srGo.addEventListener("click", () => {
 });
 
 init();
+loadTodayHistory();
 checkCashStatus();
-setInterval(checkCashStatus, 10 * 60 * 1000); // 10分ごとに自動再チェック（開きっぱなし対策）
+setInterval(() => { checkCashStatus(); loadTodayHistory(); }, 10 * 60 * 1000); // 10分ごとに自動再チェック（開きっぱなし対策）
 </script>
 </body>
 </html>
