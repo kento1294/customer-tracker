@@ -43,7 +43,7 @@
   /* ===== SHARED ===== */
   .header { display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
   .header-left { display: flex; align-items: center; gap: 8px; }
-  .header-title { font-size: 17px; font-weight: 800; color: #1A1A2E; }
+  .header-title { font-size: 17px; font-weight: 800; color: #1A1A2E; white-space: nowrap; }
   .badge { font-size: 12px; font-weight: 700; color: #E8553A; background: #FFF0ED; padding: 3px 9px; border-radius: 20px; }
   .reset-btn {
     font-size: 12px; font-weight: 600; color: #888; background: #DDDFE3;
@@ -51,8 +51,8 @@
   }
   .cash-link-btn {
     display: flex; align-items: center; justify-content: center;
-    width: 28px; height: 28px; border-radius: 8px;
-    background: #FFF0ED; text-decoration: none; font-size: 14px;
+    width: 31px; height: 31px; border-radius: 9px;
+    background: #FFF0ED; text-decoration: none; font-size: 15.5px;
     flex-shrink: 0;
   }
 
@@ -212,6 +212,8 @@
       padding: 0 14px 14px;
     }
     .right .submit-btn { display: none; }
+    .header-left { gap: 5px; }
+    .reset-btn { white-space: nowrap; padding: 5px 9px; }
     .top-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
     .cat-options { gap: 6px; padding: 8px 10px 10px; }
     .opt-btn { padding: 12px 4px; font-size: 13px; }
