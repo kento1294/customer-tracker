@@ -678,7 +678,7 @@ function showToast(msg, type) {
 }
 
 // ===== 現金カウント：本日のステータス確認（朝・晩） =====
-const EVENING_REMINDER_HOUR = 19; // 19:00以降に晩の未入力リマインダーを表示
+const EVENING_REMINDER_TIME = "19:30"; // この時刻以降に晩の未入力リマインダーを表示（"時:分"）
 
 function formatYen(n) {
   return "¥" + Number(n).toLocaleString();
@@ -722,11 +722,13 @@ function checkCashStatus() {
 
     renderCashStatus(response.morning, response.evening);
 
-    const nowHour = new Date().getHours(); // 端末がJST前提
+    const now = new Date(); // 端末がJST前提
+    const [rh, rm] = EVENING_REMINDER_TIME.split(":").map(Number);
+    const afterReminderTime = now.getHours() * 60 + now.getMinutes() >= rh * 60 + rm;
 
     if (!response.morning.recorded) {
       document.getElementById("cashCountModal").classList.add("show");
-    } else if (!response.evening.recorded && nowHour >= EVENING_REMINDER_HOUR) {
+    } else if (!response.evening.recorded && afterReminderTime) {
       document.getElementById("cashCountEveningModal").classList.add("show");
     }
   };
