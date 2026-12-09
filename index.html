@@ -726,10 +726,11 @@ function checkCashStatus() {
     const [rh, rm] = EVENING_REMINDER_TIME.split(":").map(Number);
     const afterReminderTime = now.getHours() * 60 + now.getMinutes() >= rh * 60 + rm;
 
-    if (!response.morning.recorded) {
+    // 夜（EVENING_REMINDER_TIME以降）は閉店時のお知らせを優先し、朝のお知らせは出さない
+    if (afterReminderTime) {
+      if (!response.evening.recorded) document.getElementById("cashCountEveningModal").classList.add("show");
+    } else if (!response.morning.recorded) {
       document.getElementById("cashCountModal").classList.add("show");
-    } else if (!response.evening.recorded && afterReminderTime) {
-      document.getElementById("cashCountEveningModal").classList.add("show");
     }
   };
 
