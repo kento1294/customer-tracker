@@ -193,13 +193,14 @@
   </div>
 
   <div class="section">
-    <div class="section-label" style="background:#8E44AD">事業カテゴリ別（一般の数字）※手入力</div>
+    <div class="section-label" style="background:#8E44AD">事業カテゴリ別（一般の数字）※主力商品以外は手入力</div>
     <div class="section-body">
       <div class="field"><label>店舗・分析（小売のみ）</label><div class="input-wrap"><input type="number" inputmode="numeric" data-key="retail"><span class="unit-suffix">円</span></div></div>
       <div class="field"><label>サテライト</label><div class="input-wrap"><input type="number" inputmode="numeric" data-key="satellite"><span class="unit-suffix">円</span></div></div>
       <div class="field"><label>ブランディング</label><div class="input-wrap"><input type="number" inputmode="numeric" data-key="branding"><span class="unit-suffix">円</span></div></div>
       <div class="field"><label>酸素BOX</label><div class="input-wrap"><input type="number" inputmode="numeric" data-key="oxygen"><span class="unit-suffix">円</span></div></div>
-      <div class="field full"><label>送客（メンバーの数字）</label><div class="input-wrap"><input type="number" inputmode="numeric" data-key="referralMember"><span class="unit-suffix">円</span></div></div>
+      <div class="field"><label>送客（メンバーの数字）</label><div class="input-wrap"><input type="number" inputmode="numeric" data-key="referralMember"><span class="unit-suffix">円</span></div></div>
+      <div class="field"><label>主力商品（自動）</label><div class="input-wrap"><input type="number" inputmode="numeric" data-key="mainProduct"><span class="unit-suffix">円</span></div></div>
     </div>
   </div>
 
@@ -257,7 +258,7 @@
     newCount: "新規購入人数", newAmount: "新規購入金額",
     repeatCount: "リピーター購入人数", repeatAmount: "リピーター購入金額",
     retail: "店舗・分析", satellite: "サテライト", branding: "ブランディング",
-    oxygen: "酸素BOX", referralMember: "送客"
+    oxygen: "酸素BOX", referralMember: "送客", mainProduct: "主力商品"
   };
 
   async function checkExisting() {
@@ -288,9 +289,9 @@
   }
 
   // ===== 客層記録からの自動入力 =====
-  // 自動入力する項目（事業カテゴリ別の金額は客層記録に無いので対象外）
+  // 自動入力する項目（事業カテゴリ別は、客層記録の「主力商品 購入情報」から出せる主力商品だけ）
   const AUTO_KEYS = ["sales","general","referral","visitorsGeneral","visitorsFriend",
-    "buyersGeneral","buyersMember","buyersFriend","newCount","newAmount","repeatCount","repeatAmount"];
+    "buyersGeneral","buyersMember","buyersFriend","newCount","newAmount","repeatCount","repeatAmount","mainProduct"];
   const autoMsg = document.getElementById("autoMsg");
   const recalcBtn = document.getElementById("recalcBtn");
 
@@ -316,7 +317,7 @@
       }
       AUTO_KEYS.forEach(key => {
         const input = document.querySelector(`input[data-key="${key}"]`);
-        if (!input) return;
+        if (!input || res.data[key] === undefined) return;
         if (overwrite || input.value === "") {
           input.value = res.data[key];
           input.classList.add("auto");
