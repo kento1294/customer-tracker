@@ -104,7 +104,14 @@
   .history-empty { font-size: 12px; color: #BBB; text-align: center; padding: 30px 0; }
 
   .history-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid #F0F0F0; }
-  .history-left { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .history-left { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; cursor: pointer; border-radius: 8px; padding: 2px 4px; margin: -2px -4px; }
+  .history-left:active { background: #F3F6FA; }
+  .history-row.editing .history-left { background: #E8F1FB; box-shadow: inset 3px 0 0 #2E86DE; }
+  .history-edit-hint { font-size: 10.5px; color: #9AA5B1; margin-left: 4px; white-space: nowrap; }
+  .history-row.editing .history-edit-hint { color: #2E86DE; font-weight: 700; }
+  .edit-banner { display: none; align-items: center; justify-content: space-between; gap: 8px; background: #E8F1FB; border: 2px solid #2E86DE; color: #1B4F8A; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-size: 13.5px; font-weight: 700; }
+  .edit-banner.show { display: flex; }
+  .edit-banner button { background: #FFF; border: 1px solid #2E86DE; color: #2E86DE; border-radius: 8px; padding: 6px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
   .history-meta { display: flex; align-items: center; gap: 4px; }
   .history-time { font-size: 10px; color: #999; font-weight: 500; }
   .history-icon { font-size: 10px; }
@@ -374,6 +381,10 @@
       <button class="reset-btn" onclick="resetAll()">リセット</button>
     </div>
 
+    <div class="edit-banner" id="editBanner">
+      <span>✏️ <span id="editBannerText"></span> の記録を修正中</span>
+      <button type="button" id="editCancel">修正をやめる</button>
+    </div>
     <div class="top-grid" id="topGrid"></div>
     <div id="bottomGrid"></div>
     <div class="cat-card item-card" id="itemCard">
@@ -453,6 +464,9 @@ let history = [];
 let confirmingDelete = null;
 let confirmTimer = null;
 let sending = false;
+// 履歴をタップして修正中の記録（{ id, row, timestamp }）。null のときは新規登録
+let editing = null;
+let editConfirm = null; // 入力途中に別の記録をタップしたときの確認用
 
 function isMobile() { return window.innerWidth < 700; }
 
@@ -588,6 +602,7 @@ function clearItemInfo() {
 }
 
 function resetAll() {
+  endEdit();
   clearProductInfo();
   clearItemInfo();
   selections = {};
@@ -629,8 +644,8 @@ function updateUI() {
     const btn = document.getElementById(id);
     if (!btn) return;
     if (count === total) {
-      btn.textContent = "登録する";
-      btn.style.backgroundColor = "#E8553A";
+      btn.textContent = editing ? "修正を保存" : "登録する";
+      btn.style.backgroundColor = editing ? "#2E86DE" : "#E8553A";
       btn.style.opacity = "1";
     } else {
       btn.textContent = `あと${total - count}項目`;
@@ -668,6 +683,7 @@ async function handleSubmit() {
     return;
   }
   if (sending) return;
+  if (editing) return handleUpdate(amount);
 
   const memoInput = document.getElementById("memoInput");
   const memo = memoInput.value.trim();
@@ -748,11 +764,12 @@ function renderHistory() {
   }
   const icons = { synced: "☁️", sending: "⏳", error: "⚠️", local: "📱", deleting: "🗑️" };
   container.innerHTML = history.map((entry, i) => `
-    <div class="history-row">
-      <div class="history-left">
+    <div class="history-row ${isEditingEntry(entry) ? "editing" : ""}">
+      <div class="history-left" onclick="startEdit(${i})" title="タップして修正">
         <div class="history-meta">
           <span class="history-icon">${icons[entry.syncStatus] || "📱"}</span>
           <span class="history-time">${entry.timestamp}</span>
+          ${entry.syncStatus === "synced" ? `<span class="history-edit-hint">${isEditingEntry(entry) ? "✏️ 修正中" : "✏️ 修正"}</span>` : ""}
         </div>
         <div class="history-tags">
           ${CATEGORIES.map(cat =>
@@ -787,6 +804,7 @@ async function handleDelete(index) {
     if (entry.syncStatus === "sending") { showToast("送信中のため、少し待ってから取り消してください", "warn"); renderHistory(); return; }
 
     // シートの行も削除する（日次報告の集計・営業報告メールにも反映される）
+    if (isEditingEntry(entry)) { endEdit(); resetForm(); }
     entry.syncStatus = "deleting";
     renderHistory();
     try {
@@ -809,6 +827,111 @@ async function handleDelete(index) {
     renderHistory();
   }
 }
+
+// ===== 履歴をタップして修正（2026年12月追加） =====
+// 記録を入力欄に呼び戻し、「修正を保存」でシートの同じ行を書き換える
+function isEditingEntry(entry) {
+  if (!editing || !entry) return false;
+  if (editing.id) return entry.id === editing.id;
+  return entry.row === editing.row && entry.timestamp === editing.timestamp;
+}
+
+function formHasInput() {
+  return Object.keys(selections).length > 0 || document.getElementById("memoInput").value.trim() !== ""
+    || document.getElementById("amountInput").value !== ""
+    || Object.values(productInfo).some(v => v !== "" && v != null) || Object.values(itemInfo).some(v => v !== "");
+}
+
+function resetForm() {
+  clearProductInfo();
+  clearItemInfo();
+  selections = {};
+  document.getElementById("memoInput").value = "";
+  document.getElementById("amountInput").value = "";
+  updateUI();
+}
+
+function startEdit(index) {
+  const entry = history[index];
+  if (!entry) return;
+  if (isEditingEntry(entry)) return;
+  if (entry.syncStatus === "sending") { showToast("送信中です。少し待ってからタップしてください", "warn"); return; }
+  if (entry.syncStatus === "deleting") return;
+  if (entry.syncStatus === "error") { showToast("送信エラーの記録は修正できません。✕で消してから登録し直してください", "warn"); return; }
+  if (sending) return;
+
+  // 新規の入力途中なら、もう一度タップしたときだけ置き換える
+  if (!editing && formHasInput() && editConfirm !== entry) {
+    editConfirm = entry;
+    setTimeout(() => { if (editConfirm === entry) editConfirm = null; }, 4000);
+    showToast("入力中の内容があります。もう一度タップすると破棄して修正します", "warn");
+    return;
+  }
+  editConfirm = null;
+
+  editing = { id: entry.id || "", row: entry.row || "", timestamp: entry.timestamp };
+  selections = {};
+  CATEGORIES.forEach(cat => { if (entry[cat.id]) selections[cat.id] = String(entry[cat.id]); });
+  document.getElementById("memoInput").value = entry.memo || "";
+  const amt = Number(entry.amount);
+  document.getElementById("amountInput").value = selections.purchase_reason !== NO_PURCHASE && amt > 0 ? String(amt) : "";
+  productInfo = {
+    buyer_name: String(entry.buyer_name || ""),
+    product: String(entry.product || ""),
+    product_amount: entry.product_amount === "" || entry.product_amount == null ? "" : String(entry.product_amount),
+  };
+  itemInfo = { item_buyer_name: String(entry.item_buyer_name || ""), item_product: String(entry.item_product || "") };
+  renderProductCard();
+  renderItemCard();
+  const tm = String(entry.timestamp).match(/(\d{1,2}:\d{2})(:\d{2})?\s*$/);
+  document.getElementById("editBannerText").textContent = tm ? tm[1] : entry.timestamp;
+  document.getElementById("editBanner").classList.add("show");
+  updateUI();
+  renderHistory();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  const left = document.querySelector(".left"); if (left) left.scrollTo({ top: 0, behavior: "smooth" });
+  showToast("修正する記録を呼び出しました", "success");
+}
+
+function endEdit() {
+  editing = null;
+  editConfirm = null;
+  const b = document.getElementById("editBanner");
+  if (b) b.classList.remove("show");
+  updateUI();
+  renderHistory();
+}
+
+async function handleUpdate(amount) {
+  const target = editing;
+  const memo = document.getElementById("memoInput").value.trim();
+  const data = { ...selections, memo, amount, ...productInfo, ...itemInfo };
+  sending = true;
+  ["submitBtn", "submitBtnFixed"].forEach(id => { const b = document.getElementById(id); if (b) { b.disabled = true; b.textContent = "保存中…"; } });
+  try {
+    const res = await gasJsonp({ action: "updateCustomerRecord", id: target.id, row: target.row, timestamp: target.timestamp, ...data });
+    if (!res || !res.success) throw new Error((res && res.message) || "修正に失敗しました");
+    const entry = history.find(h => isEditingEntry(h));
+    if (entry) Object.assign(entry, data, { id: res.id || entry.id });
+    sending = false;
+    endEdit();
+    resetForm();
+    showToast("修正しました ✓（シートも書き換え済み）", "success");
+    loadTodayHistory();
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    sending = false;
+    ["submitBtn", "submitBtnFixed"].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = false; });
+    updateUI();
+  }
+}
+
+document.getElementById("editCancel").addEventListener("click", () => {
+  endEdit();
+  resetForm();
+  showToast("修正をやめました", "warn");
+});
 
 // ===== 記録履歴をシートから読み込む（2026年12月追加） =====
 // 画面を移動・更新しても、別の端末で登録しても、その日の記録がすべて表示される
