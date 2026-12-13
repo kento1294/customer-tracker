@@ -183,6 +183,31 @@
   .pi-field.yen .unit { position: absolute; right: 12px; bottom: 12px; font-size: 13px; color: #999; }
   .pi-clear { display: block; margin: 2px 0 12px auto; background: none; border: none; color: #E74C3C; font-size: 12px; font-weight: 700; font-family: inherit; cursor: pointer; padding: 4px; }
   .pi-box .btn-primary { background: #34495E !important; }
+  /* ===== 商品 購入情報（会計金額とセット・任意） ===== */
+  .item-card { flex-shrink: 0; }
+  .item-card .cat-label { background: #2C7A7B; }
+  .item-body { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .item-body .amount-wrap .memo-input { border-color: #CFE3E3; }
+  .item-amount-label { font-size: 11.5px; font-weight: 700; color: #2C7A7B; margin: 0 2px -2px; }
+  .item-tiles { display: grid; grid-template-columns: 1fr 1.6fr; gap: 6px; cursor: pointer; }
+  .item-tile { background: #EAF4F4; border-radius: 8px; padding: 7px 10px; min-width: 0; }
+  .item-tile .pl { display: block; font-size: 11px; color: #6B8E8E; font-weight: 700; }
+  .item-tile .pv { display: block; font-size: 13px; font-weight: 700; color: #1A1A2E; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item-tile .pv.empty { color: #B5C4C4; font-weight: 500; }
+  .item-card.filled .item-tile { background: #D9ECEC; }
+  .item-amount-tile { background: #EAF4F4; border: 2px solid transparent; border-radius: 8px; padding: 7px 10px; cursor: pointer; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .item-amount-tile .pl { font-size: 11.5px; color: #2C7A7B; font-weight: 700; white-space: nowrap; }
+  .item-amount-tile .pv { font-size: 17px; font-weight: 800; color: #1A1A2E; }
+  .item-amount-tile .pv.empty { font-size: 13px; color: #B5C4C4; font-weight: 500; }
+  .item-amount-tile.ok { background: #D9ECEC; }
+  .item-amount-tile.required { border-color: #E8553A; }
+  .item-amount-tile.required .pv.empty { color: #E8553A; }
+  .item-amount-tile.disabled { background: #F2F3F5; cursor: default; }
+  .item-amount-tile.disabled .pv { color: #AAA; font-size: 13px; font-weight: 500; }
+  .pi-field input:disabled { background: #F2F3F5; color: #AAA; }
+  .pi-field .req { color: #E8553A; font-size: 11px; margin-left: 4px; }
+  .gi-box .btn-primary { background: #2C7A7B !important; }
+  .gi-box .pi-field input:focus { border-color: #2C7A7B; }
   .send-report-btn { border: none; cursor: pointer; padding: 0; font-family: inherit; }
   .send-report-box p { margin-bottom: 12px !important; }
   .sr-label { display: block; text-align: left; font-size: 12px; font-weight: 700; color: #888; margin-bottom: 4px; }
@@ -264,6 +289,21 @@
 <div class="toast hidden" id="toast"></div>
 
 <!-- 営業報告の手動送信 -->
+<div class="cash-modal-overlay" id="itemInfoModal">
+  <div class="cash-modal-box pi-box gi-box">
+    <div class="pi-title">🧾 商品 購入情報</div>
+    <div class="pi-sub">名前・購入商品は任意です。会計金額は登録に必要です</div>
+    <div class="pi-field"><label for="giName">名前</label><input type="text" id="giName" autocomplete="off" placeholder="例：でりかっと友人"></div>
+    <div class="pi-field"><label for="giProduct">購入商品</label><input type="text" id="giProduct" autocomplete="off" placeholder="例：Be グリーン"></div>
+    <div class="pi-field yen"><label for="giAmount">会計金額（税込）<span class="req" id="giAmountReq">必須</span></label><input type="number" inputmode="numeric" min="0" id="giAmount" autocomplete="off" placeholder="例：3300"><span class="unit">円</span></div>
+    <button type="button" class="pi-clear" id="giClear">入力をすべて消す</button>
+    <div class="btn-row">
+      <button class="btn-secondary" id="giCancel">キャンセル</button>
+      <button class="btn-primary" id="giSave">保存</button>
+    </div>
+  </div>
+</div>
+
 <div class="cash-modal-overlay" id="productInfoModal">
   <div class="cash-modal-box pi-box">
     <div class="pi-title">🛍️ 主力商品 購入情報</div>
@@ -336,9 +376,18 @@
 
     <div class="top-grid" id="topGrid"></div>
     <div id="bottomGrid"></div>
-    <div class="amount-wrap" id="amountWrap">
-      <input type="number" inputmode="numeric" min="0" id="amountInput" class="memo-input" placeholder="💴 会計金額（税込）" autocomplete="off">
-      <span class="unit">円</span>
+    <div class="cat-card item-card" id="itemCard">
+      <div class="cat-label"><span class="cat-label-text">商品　購入情報</span><span class="cat-check" id="itemCheck" style="display:none">✓</span></div>
+      <div class="item-body">
+        <div class="item-tiles" id="itemTiles" title="タップして入力（任意）">
+          <div class="item-tile"><span class="pl">名前</span><span class="pv empty" id="ivName">未入力</span></div>
+          <div class="item-tile"><span class="pl">購入商品</span><span class="pv empty" id="ivProduct">未入力</span></div>
+        </div>
+        <div class="item-amount-tile" id="amountWrap" title="タップして入力">
+          <span class="pl">💴 会計金額（税込）</span><span class="pv empty" id="ivAmount">タップして入力</span>
+        </div>
+        <input type="hidden" id="amountInput" value="">
+      </div>
     </div>
     <div class="memo-wrap">
       <input type="text" id="memoInput" class="memo-input" placeholder="📝 メモ（任意）" autocomplete="off">
@@ -398,6 +447,8 @@ const NO_PURCHASE = "購入なし（来店のみ）";
 let selections = {};
 // 主力商品 購入情報（任意。登録するまでは何度でも修正できる）
 let productInfo = { buyer_name: "", product: "", product_amount: "" };
+// 商品 購入情報（任意。会計金額とセットで入力）
+let itemInfo = { item_buyer_name: "", item_product: "" };
 let history = [];
 let confirmingDelete = null;
 let confirmTimer = null;
@@ -505,8 +556,41 @@ function clearProductInfo() {
   renderProductCard();
 }
 
+// ===== 商品 購入情報 =====
+function renderItemCard() {
+  const set = (id, val) => {
+    const el = document.getElementById(id);
+    el.textContent = val || "未入力";
+    el.classList.toggle("empty", !val);
+  };
+  set("ivName", itemInfo.item_buyer_name);
+  set("ivProduct", itemInfo.item_product);
+  const filled = !!(itemInfo.item_buyer_name || itemInfo.item_product);
+  document.getElementById("itemCard").classList.toggle("filled", filled);
+  document.getElementById("itemCheck").style.display = filled ? "" : "none";
+}
+function openItemInfo(focusAmount) {
+  document.getElementById("giName").value = itemInfo.item_buyer_name;
+  document.getElementById("giProduct").value = itemInfo.item_product;
+  const ga = document.getElementById("giAmount");
+  const noPurchase = isNoPurchase();
+  ga.disabled = noPurchase;
+  ga.value = noPurchase ? "" : document.getElementById("amountInput").value;
+  ga.placeholder = noPurchase ? "購入なしのため不要です" : "例：3300";
+  document.getElementById("giAmountReq").style.display = noPurchase ? "none" : "";
+  document.getElementById("itemInfoModal").classList.add("show");
+  if (focusAmount && !noPurchase) setTimeout(() => ga.focus(), 50);
+}
+function setAmountValue(v) { document.getElementById("amountInput").value = v; }
+function closeItemInfo() { document.getElementById("itemInfoModal").classList.remove("show"); }
+function clearItemInfo() {
+  itemInfo = { item_buyer_name: "", item_product: "" };
+  renderItemCard();
+}
+
 function resetAll() {
   clearProductInfo();
+  clearItemInfo();
   selections = {};
   document.getElementById("memoInput").value = "";
   document.getElementById("amountInput").value = "";
@@ -527,11 +611,21 @@ function updateUI() {
   // 金額欄：購入なしの時は入力不要
   const amountInput = document.getElementById("amountInput");
   const noPurchase = isNoPurchase();
-  amountInput.disabled = noPurchase;
   if (noPurchase) amountInput.value = "";
-  amountInput.placeholder = noPurchase ? "購入なしのため金額は不要です" : "💴 会計金額（税込）";
   const amountOk = noPurchase || (getAmount() !== null && getAmount() > 0);
-  document.getElementById("amountWrap").classList.toggle("required", count === total && !amountOk);
+  const amountTile = document.getElementById("amountWrap");
+  const ivAmount = document.getElementById("ivAmount");
+  if (noPurchase) {
+    ivAmount.textContent = "購入なしのため不要";
+  } else if (getAmount() !== null) {
+    ivAmount.textContent = "¥" + getAmount().toLocaleString("ja-JP");
+  } else {
+    ivAmount.textContent = "タップして入力";
+  }
+  ivAmount.classList.toggle("empty", !noPurchase && getAmount() === null);
+  amountTile.classList.toggle("disabled", noPurchase);
+  amountTile.classList.toggle("ok", !noPurchase && amountOk);
+  amountTile.classList.toggle("required", count === total && !amountOk);
 
   // Both submit buttons
   ["submitBtn", "submitBtnFixed"].forEach(id => {
@@ -577,7 +671,7 @@ async function handleSubmit() {
   const amount = isNoPurchase() ? 0 : getAmount();
   if (count === CATEGORIES.length && !isNoPurchase() && !(amount > 0)) {
     showToast("会計金額を入力してください", "warn");
-    document.getElementById("amountInput").focus();
+    openItemInfo(true);
     return;
   }
   if (count < CATEGORIES.length) {
@@ -594,9 +688,10 @@ async function handleSubmit() {
   history.unshift(entry);
 
   entry.amount = amount;
-  Object.assign(entry, productInfo);
-  const savedSelections = { ...selections, memo, amount, ...productInfo };
+  Object.assign(entry, productInfo, itemInfo);
+  const savedSelections = { ...selections, memo, amount, ...productInfo, ...itemInfo };
   clearProductInfo();
+  clearItemInfo();
   selections = {};
   memoInput.value = "";
   document.getElementById("amountInput").value = "";
@@ -676,6 +771,7 @@ function renderHistory() {
             `<span class="history-tag" style="background:${cat.colorLight};color:${cat.color}">${entry[cat.id]}</span>`
           ).join("")}
           ${entry.amount > 0 ? `<span class="history-tag" style="background:#EDEFF2;color:#333">¥${Number(entry.amount).toLocaleString()}</span>` : ""}
+          ${(entry.item_buyer_name || entry.item_product) ? `<span class="history-tag" style="background:#EAF4F4;color:#2C7A7B">🧾 ${escHtml([entry.item_buyer_name, entry.item_product].filter(Boolean).join("／"))}</span>` : ""}
           ${(entry.buyer_name || entry.product || (entry.product_amount !== "" && entry.product_amount != null && Number(entry.product_amount) > 0)) ? `<span class="history-tag" style="background:#E3EAF1;color:#34495E">🛍️ ${escHtml([entry.buyer_name, entry.product, Number(entry.product_amount) > 0 ? "¥" + Number(entry.product_amount).toLocaleString() : ""].filter(Boolean).join("／"))}</span>` : ""}
           ${entry.memo ? `<span class="history-tag" style="background:#F0F0F0;color:#555">📝 ${entry.memo}</span>` : ""}
         </div>
@@ -849,7 +945,7 @@ document.getElementById("cashEveningModalGo").addEventListener("click", () => {
   window.location.href = "cash-count.html?session=evening";
 });
 
-document.getElementById("amountInput").addEventListener("input", updateUI);
+document.getElementById("amountWrap").addEventListener("click", () => { if (!isNoPurchase()) openItemInfo(true); });
 
 // ===== 営業報告の手動送信 =====
 // 送信は客層記録のGAS（GAS_URL）の action=sendReport が行う（gas-report-mail-functions.gs）
@@ -898,6 +994,27 @@ document.getElementById("piCancel").addEventListener("click", closeProductInfo);
 document.getElementById("piClear").addEventListener("click", () => {
   ["piName", "piProduct", "piAmount"].forEach(id => document.getElementById(id).value = "");
 });
+document.getElementById("itemTiles").addEventListener("click", () => openItemInfo(false));
+document.getElementById("giCancel").addEventListener("click", closeItemInfo);
+document.getElementById("giAmount").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("giSave").click(); });
+document.getElementById("giClear").addEventListener("click", () => {
+  ["giName", "giProduct", "giAmount"].forEach(id => { const el = document.getElementById(id); if (!el.disabled) el.value = ""; });
+});
+document.getElementById("giSave").addEventListener("click", () => {
+  itemInfo = {
+    item_buyer_name: document.getElementById("giName").value.trim(),
+    item_product: document.getElementById("giProduct").value.trim(),
+  };
+  if (!isNoPurchase()) {
+    const a = document.getElementById("giAmount").value.trim();
+    if (a !== "" && (isNaN(Number(a)) || Number(a) < 0)) { showToast("金額は0以上の数字で入力してください", "warn"); return; }
+    setAmountValue(a === "" ? "" : String(Math.round(Number(a))));
+  }
+  renderItemCard();
+  closeItemInfo();
+  updateUI();
+});
+
 document.getElementById("piSave").addEventListener("click", () => {
   const amt = document.getElementById("piAmount").value.trim();
   if (amt !== "" && (isNaN(Number(amt)) || Number(amt) < 0)) { showToast("金額は0以上の数字で入力してください", "warn"); return; }
