@@ -292,10 +292,10 @@
 <div class="cash-modal-overlay" id="itemInfoModal">
   <div class="cash-modal-box pi-box gi-box">
     <div class="pi-title">🧾 商品 購入情報</div>
-    <div class="pi-sub">名前・購入商品は任意です。会計金額は登録に必要です</div>
+    <div class="pi-sub">すべて任意入力です。空欄のままでも客層は登録できます</div>
     <div class="pi-field"><label for="giName">名前</label><input type="text" id="giName" autocomplete="off" placeholder="例：でりかっと友人"></div>
     <div class="pi-field"><label for="giProduct">購入商品</label><input type="text" id="giProduct" autocomplete="off" placeholder="例：Be グリーン"></div>
-    <div class="pi-field yen"><label for="giAmount">会計金額（税込）<span class="req" id="giAmountReq">必須</span></label><input type="number" inputmode="numeric" min="0" id="giAmount" autocomplete="off" placeholder="例：3300"><span class="unit">円</span></div>
+    <div class="pi-field yen"><label for="giAmount">会計金額（税込）<span class="req" id="giAmountReq" style="display:none"></span></label><input type="number" inputmode="numeric" min="0" id="giAmount" autocomplete="off" placeholder="例：3300"><span class="unit">円</span></div>
     <button type="button" class="pi-clear" id="giClear">入力をすべて消す</button>
     <div class="btn-row">
       <button class="btn-secondary" id="giCancel">キャンセル</button>
@@ -384,7 +384,7 @@
           <div class="item-tile"><span class="pl">購入商品</span><span class="pv empty" id="ivProduct">未入力</span></div>
         </div>
         <div class="item-amount-tile" id="amountWrap" title="タップして入力">
-          <span class="pl">💴 会計金額（税込）</span><span class="pv empty" id="ivAmount">タップして入力</span>
+          <span class="pl">💴 会計金額（税込）</span><span class="pv empty" id="ivAmount">未入力（任意）</span>
         </div>
         <input type="hidden" id="amountInput" value="">
       </div>
@@ -577,7 +577,6 @@ function openItemInfo(focusAmount) {
   ga.disabled = noPurchase;
   ga.value = noPurchase ? "" : document.getElementById("amountInput").value;
   ga.placeholder = noPurchase ? "購入なしのため不要です" : "例：3300";
-  document.getElementById("giAmountReq").style.display = noPurchase ? "none" : "";
   document.getElementById("itemInfoModal").classList.add("show");
   if (focusAmount && !noPurchase) setTimeout(() => ga.focus(), 50);
 }
@@ -612,7 +611,6 @@ function updateUI() {
   const amountInput = document.getElementById("amountInput");
   const noPurchase = isNoPurchase();
   if (noPurchase) amountInput.value = "";
-  const amountOk = noPurchase || (getAmount() !== null && getAmount() > 0);
   const amountTile = document.getElementById("amountWrap");
   const ivAmount = document.getElementById("ivAmount");
   if (noPurchase) {
@@ -620,22 +618,17 @@ function updateUI() {
   } else if (getAmount() !== null) {
     ivAmount.textContent = "¥" + getAmount().toLocaleString("ja-JP");
   } else {
-    ivAmount.textContent = "タップして入力";
+    ivAmount.textContent = "未入力（任意）";
   }
   ivAmount.classList.toggle("empty", !noPurchase && getAmount() === null);
   amountTile.classList.toggle("disabled", noPurchase);
-  amountTile.classList.toggle("ok", !noPurchase && amountOk);
-  amountTile.classList.toggle("required", count === total && !amountOk);
+  amountTile.classList.toggle("ok", !noPurchase && getAmount() !== null);
 
   // Both submit buttons
   ["submitBtn", "submitBtnFixed"].forEach(id => {
     const btn = document.getElementById(id);
     if (!btn) return;
-    if (count === total && !amountOk) {
-      btn.textContent = "金額を入力してください";
-      btn.style.backgroundColor = "#AAB2BD";
-      btn.style.opacity = "0.45";
-    } else if (count === total) {
+    if (count === total) {
       btn.textContent = "登録する";
       btn.style.backgroundColor = "#E8553A";
       btn.style.opacity = "1";
@@ -668,12 +661,7 @@ function updateUI() {
 
 async function handleSubmit() {
   const count = Object.keys(selections).length;
-  const amount = isNoPurchase() ? 0 : getAmount();
-  if (count === CATEGORIES.length && !isNoPurchase() && !(amount > 0)) {
-    showToast("会計金額を入力してください", "warn");
-    openItemInfo(true);
-    return;
-  }
+  const amount = isNoPurchase() ? 0 : (getAmount() ?? "");
   if (count < CATEGORIES.length) {
     const missing = CATEGORIES.filter(c => !selections[c.id]).map(c => c.label).join("、");
     showToast(`未選択: ${missing}`, "warn");
